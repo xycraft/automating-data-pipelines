@@ -1,4 +1,4 @@
-# automating data pipelines (GitHub Actions)
+# automating data pipelines (github actions)
 
 This repository demonstrates a simple ETL pipeline, using the activity annotation in Nymeria egocentric dataset.
 
