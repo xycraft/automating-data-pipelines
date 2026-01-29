@@ -1,0 +1,64 @@
+name: Nymeria ETL Pipeline
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+
+jobs:
+  etl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install --no-cache-dir -r requirements.txt
+      
+      - name: Download spaCy model
+        run: python -m spacy download en_core_web_sm
+
+      - name: Cache raw downloads
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: nymeria-raw-${{ hashFiles('nymeria_download_urls.json') }}
+
+      - name: Extract (subset)
+        run: |
+          python -m nymeria_pipeline.extract \
+            --json nymeria_download_urls.json \
+            --out data/raw \
+            --max-seqs 0
+
+      - name: Transform
+        run: |
+          python -m nymeria_pipeline.transform --raw data/raw --out data/processed 
+
+      - name: Load (manifest)
+        run: |
+          python -m nymeria_pipeline.load --processed data/processed
+
+      - name: Cluster activities (verbs)
+        run: |
+          python -m nymeria_pipeline.train \
+            --data data/processed/nymeria_narration_activity.parquet \
+            --out models \
+            --n-clusters 8
+
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nymeria-artifacts
+          path: |
+            data/processed/
+            models/
